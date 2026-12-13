@@ -1,4 +1,4 @@
-# AGENTS.md — plugin-nzbhydra2
+# AGENTS.md — lemonfiber-plugins/nzbhydra2
 
 > **Start at the roadmap and board on [lemonfiber.app](https://lemonfiber.app),
 > rendered from the report of where every unreleased version stands. Then the
