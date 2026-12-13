@@ -12,7 +12,7 @@ repository by a revision and the digests of its manifest and its tree, and
 lemonfiber compiles that tree in. lemonfiber installs NZBHydra2 with the adapter
 this repository holds, which speaks lemonfiber's `owner.claim` and
 `indexer.search` contracts in front of NZBHydra2: a Rust crate built on the
-core's adapter kit, into the image `ghcr.io/lemonfiber/nzbhydra2-adapter`,
+core's adapter kit, into the image `ghcr.io/lemonfiber-plugins/nzbhydra2`,
 published from every commit on `main` and from each tag the release train cuts.
 It reads which indexers NZBHydra2 searches and how hard each was used, and
 lemonfiber reaches NZBHydra2 through this adapter alone. lemonfiber mints the
