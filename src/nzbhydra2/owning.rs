@@ -3,7 +3,7 @@
 
 use async_trait::async_trait;
 use lemonfiber_ports::http::Method;
-use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership};
+use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership, Unheld};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -120,6 +120,13 @@ impl Ownership for Nzbhydra2 {
     }
 
     async fn claimed_by(&self) -> Result<Option<String>, Failure> {
+        Err(Failure::Unsupported {
+            service: super::SERVICE.to_owned(),
+            detail: OWN_ADMINISTRATOR.to_owned(),
+        })
+    }
+
+    async fn opt_out(&self) -> Result<Vec<Unheld>, Failure> {
         Err(Failure::Unsupported {
             service: super::SERVICE.to_owned(),
             detail: OWN_ADMINISTRATOR.to_owned(),

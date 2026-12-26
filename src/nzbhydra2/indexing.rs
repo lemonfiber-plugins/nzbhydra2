@@ -6,8 +6,9 @@ use std::time::{Duration, SystemTime};
 use async_trait::async_trait;
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{
-    Aggregator, Aggregators, AppSync, Application, Failure, IndexerUse, Indexers, KnownAggregator,
-    KnownSolver, Limits, RegisteredApplication, SolverAt, Solvers,
+    AddsIndexers, Aggregator, Aggregators, AppSync, Application, Failure, Feeding, IndexerAdded,
+    IndexerRemoval, IndexerRemoved, IndexerUse, Indexers, KnownAggregator, KnownSolver, Limits,
+    RegisteredApplication, RemovesIndexers, SolverAt, Solvers, TorznabFeed, TorznabIndexer,
 };
 use lemonfiber_ports::Instant;
 use serde::Deserialize;
@@ -29,6 +30,11 @@ const NO_APPLICATIONS: &str =
 const NO_AGGREGATORS: &str = "NZBHydra2 searches its indexers itself and reads from no aggregator";
 
 const NO_SOLVERS: &str = "NZBHydra2 fetches its indexers directly and through no challenge solver";
+
+const NO_FEEDS: &str = "the feeds of the indexers NZBHydra2 searches are not read by this adapter";
+
+const NO_INDEXERS: &str =
+    "the indexers NZBHydra2 searches are the operator's own, and this adapter adds and removes none";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -218,6 +224,27 @@ impl Solvers for Nzbhydra2 {
 
     async fn add_proxy(&self, _solver: &SolverAt) -> Result<(), Failure> {
         Err(unsupported(NO_SOLVERS))
+    }
+}
+
+#[async_trait]
+impl Feeding for Nzbhydra2 {
+    async fn feeds(&self) -> Result<Vec<TorznabFeed>, Failure> {
+        Err(unsupported(NO_FEEDS))
+    }
+}
+
+#[async_trait]
+impl AddsIndexers for Nzbhydra2 {
+    async fn add_indexer(&self, _indexer: &TorznabIndexer) -> Result<IndexerAdded, Failure> {
+        Err(unsupported(NO_INDEXERS))
+    }
+}
+
+#[async_trait]
+impl RemovesIndexers for Nzbhydra2 {
+    async fn remove_indexer(&self, _removal: &IndexerRemoval) -> Result<IndexerRemoved, Failure> {
+        Err(unsupported(NO_INDEXERS))
     }
 }
 
