@@ -118,6 +118,8 @@ async fn what_nzbhydra2_has_no_equivalent_for_is_answered_unsupported() {
     let rekeyed = r#"{"held":{"id":"1","base_url":"http://c"},"key":"k"}"#;
     let aggregator = r#"{"aggregator":{"name":"n","url":"http://a","key":"k"}}"#;
     let solver = r#"{"solver":{"name":"s","url":"http://s","protocol":"flaresolverr","tag":"t"}}"#;
+    let indexer = r#"{"indexer":{"dry_run":false,"name":"n","url":"http://i","api_key":"k","categories":[2000],"tag":"t"}}"#;
+    let removal = r#"{"removal":{"dry_run":false,"name":"n","tag":"t"}}"#;
     for (contract, operation, asked) in [
         ("indexer.search", "register_application", application),
         ("indexer.search", "applications", "{}"),
@@ -127,7 +129,11 @@ async fn what_nzbhydra2_has_no_equivalent_for_is_answered_unsupported() {
         ("indexer.search", "add_aggregator", aggregator),
         ("indexer.search", "proxies", "{}"),
         ("indexer.search", "add_proxy", solver),
+        ("indexer.search", "feeds", "{}"),
+        ("indexer.search", "add_indexer", indexer),
+        ("indexer.search", "remove_indexer", removal),
         ("owner.claim", "claimed_by", "{}"),
+        ("owner.claim", "opt_out", "{}"),
     ] {
         let fake = Fake::silent();
         let (status, body) = answered_by(

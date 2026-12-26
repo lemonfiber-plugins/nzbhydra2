@@ -30,7 +30,7 @@ adapter's claim.
 | --- | --- |
 | `plugin.toml` | The part's manifest |
 | `recordings/nzbhydra2/` | The responses its proofs are held to |
-| `config/nzbhydra2/` | NZBHydra2's starting `nzbhydra.yml`: the pinned image's own defaults, guarded for the administrator lemonfiber mints and holding the key it mints |
+| `config/nzbhydra2/` | NZBHydra2's starting `nzbhydra.yml`: the pinned image's own defaults, guarded for the administrator lemonfiber mints and holding the key it mints, with its update check off and its instance counter marked as downloaded, so it asks github.com for neither |
 | `src/` | The adapter |
 | `conformance/owner.claim@1/` | The adapter's answer to each conformance case, in front of the pinned NZBHydra2 |
 | `conformance/indexer.search@1/` | The adapter's answer to each conformance case, in front of the pinned NZBHydra2 |
