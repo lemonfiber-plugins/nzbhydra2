@@ -23,6 +23,17 @@ const RESTRICTED: [&str; 5] = [
 
 const NO_AUTH_SECTION: &str = "NZBHydra2's configuration holds no authentication section";
 
+const UNTAKEN: &str = "NZBHydra2 did not take its guarded configuration";
+
+/// The reasons NZBHydra2 gives for a setting of the operator's it takes no configuration with.
+const KNOWN: &[&str] = &[
+    "The JVM memory must be set to at least 128",
+    "Please either delete the value for \"Keep history for\" or set it to a positive value.",
+    "Please either delete the value for \"Keep stats for\" or set it to a positive value.",
+    "Please set the time to keep stats to a value not higher than the time to keep history.",
+    "Duplicate indexer names found",
+];
+
 const OWN_ADMINISTRATOR: &str =
     "NZBHydra2 is claimed for the administrator lemonfiber minted, against no outside account";
 
@@ -52,7 +63,7 @@ impl Nzbhydra2 {
         let auth = config
             .get_mut("auth")
             .and_then(Value::as_object_mut)
-            .ok_or_else(|| self.endpoint.refused(NO_AUTH_SECTION))?;
+            .ok_or_else(|| self.endpoint.refused_itself(NO_AUTH_SECTION))?;
         auth.insert("authType".to_owned(), Value::from(BASIC));
         for restricted in RESTRICTED {
             auth.insert(restricted.to_owned(), Value::Bool(true));
@@ -83,14 +94,9 @@ impl Nzbhydra2 {
             self.signing.given(&[&username, &password]);
             return Ok(());
         }
-        let said = saved.error_messages.join("; ");
         Err(self
             .endpoint
-            .refused(if said.contains(&username) || said.contains(&password) {
-                "its answer holds the account, so it is not repeated here"
-            } else {
-                &said
-            }))
+            .refused_for(UNTAKEN, &saved.error_messages.join("; "), KNOWN))
     }
 }
 

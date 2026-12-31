@@ -95,7 +95,7 @@ impl Nzbhydra2 {
         self.account
             .account()
             .map(|account| (account.username, account.password))
-            .map_err(|why| self.endpoint.refused(&format!("{NO_CREDENTIAL}: {why}")))
+            .map_err(|_| self.endpoint.refused_itself(NO_CREDENTIAL))
     }
 
     fn request(
