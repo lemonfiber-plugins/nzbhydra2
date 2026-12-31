@@ -1,0 +1,47 @@
+name: probe-kit
+on:
+  push:
+    branches: [probe/kit-1]
+concurrency:
+  group: probe-kit
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - name: Clippy
+        if: "!cancelled()"
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        if: "!cancelled()"
+        run: cargo test --locked --no-fail-fast
+      - name: Without the memory
+        if: "!cancelled()"
+        run: |
+          set -euo pipefail
+          f=src/nzbhydra2.rs; cp $f /tmp/was
+          sed -i 's/if response.status == REFUSED => Judged::Refused/if response.status == REFUSED => Judged::Nothing/' $f; ! cmp -s $f /tmp/was
+          cargo test --locked --no-fail-fast > red.txt 2>&1 || true; grep -E 'FAILED|^error|test result' red.txt | head -20
+          grep -q 'an_account_nzbhydra2_refused_is_presented_once_however_often_it_is_asked_for ... FAILED' red.txt; cp /tmp/was $f
+      - name: Without the ceiling
+        if: "!cancelled()"
+        run: |
+          set -euo pipefail
+          f=src/nzbhydra2.rs; cp $f /tmp/was
+          sed -i 's/shuts_out_at: 5,/shuts_out_at: 50,/' $f; ! cmp -s $f /tmp/was
+          cargo test --locked --no-fail-fast > red.txt 2>&1 || true; grep -E 'FAILED|^error|test result' red.txt | head -20
+          grep -q 'the_right_account_is_taken_after_twenty_asks_with_a_wrong_one ... FAILED' red.txt; cp /tmp/was $f
+      - name: The image
+        id: image
+        if: "!cancelled()"
+        run: docker build -t adapter:new .
+      - name: The real service
+        if: "!cancelled() && steps.image.outcome == 'success'"
+        run: python3 .probe/block.py adapter:new
