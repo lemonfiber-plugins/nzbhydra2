@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use lemonfiber_adapter_kit::credential::Account;
 use lemonfiber_fixtures::http::{Answer, Fake};
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership as _};
@@ -18,8 +19,8 @@ const UNGUARDED_CONFIG: &str = r#"{"auth":{"authType":"NONE","users":[]},"indexe
 
 struct Missing;
 
-impl lemonfiber_adapter_kit::credential::Holding for Missing {
-    fn key(&self) -> Result<String, String> {
+impl lemonfiber_adapter_kit::credential::AccountHolding for Missing {
+    fn account(&self) -> Result<Account, String> {
         Err("upstream.json could not be read: not found".to_owned())
     }
 }
@@ -28,8 +29,10 @@ pub(super) fn nzbhydra2(fake: &Arc<Fake>) -> Nzbhydra2 {
     Nzbhydra2::new(
         fake.clone(),
         "http://nzbhydra2:5076",
-        Arc::new(USERNAME.to_owned()),
-        Arc::new(PASSWORD.to_owned()),
+        Arc::new(Account {
+            username: USERNAME.to_owned(),
+            password: PASSWORD.to_owned(),
+        }),
     )
 }
 
@@ -299,12 +302,7 @@ async fn without_the_administrator_nothing_is_claimed_and_the_refusal_names_no_p
         Answer::reply(200, OPEN),
         Answer::reply(200, UNGUARDED_CONFIG),
     ]);
-    let headless = Nzbhydra2::new(
-        fake.clone(),
-        "http://nzbhydra2:5076",
-        Arc::new(USERNAME.to_owned()),
-        Arc::new(Missing),
-    );
+    let headless = Nzbhydra2::new(fake.clone(), "http://nzbhydra2:5076", Arc::new(Missing));
     assert!(matches!(
         headless.claim().await,
         Err(Failure::Refused { detail, .. }) if !detail.contains(USERNAME)
@@ -327,4 +325,84 @@ async fn it_answers_while_nzbhydra2_says_how_it_is_guarded() {
             .await
     );
     assert!(!nzbhydra2(&Fake::silent()).answers().await);
+}
+
+/// Each account as the core hands it over: written into a directory's `upstream.json` and
+/// read back from there. A name with a space and quotes, and an email address, each with a
+/// password holding a space, quotes and letters outside ASCII.
+fn handed_over() -> Vec<(Account, lemonfiber_adapter_kit::credential::UpstreamAccount)> {
+    use lemonfiber_contract::adapter::{UPSTREAM_FILE, UPSTREAM_PASSWORD, UPSTREAM_USERNAME};
+    [r#"Jane "J" Doe"#, "jane.doe@example.org"]
+        .iter()
+        .enumerate()
+        .map(|(at, name)| {
+            let account = Account {
+                username: (*name).to_owned(),
+                password: r#"pä "ss":w/ørd '&=+!"#.to_owned(),
+            };
+            let directory =
+                std::env::temp_dir().join(format!("nzbhydra2-adapter-{}-{at}", std::process::id()));
+            assert!(std::fs::create_dir_all(&directory).is_ok());
+            let written = serde_json::json!({
+                UPSTREAM_USERNAME: account.username,
+                UPSTREAM_PASSWORD: account.password,
+            });
+            assert!(std::fs::write(directory.join(UPSTREAM_FILE), written.to_string()).is_ok());
+            let held =
+                lemonfiber_adapter_kit::credential::UpstreamAccount::in_directory(&directory);
+            (account, held)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn an_account_is_presented_as_it_is_spelled() {
+    use base64::Engine as _;
+    for (account, held) in handed_over() {
+        let fake = Fake::in_turn(vec![
+            Answer::reply(200, GUARDED),
+            Answer::reply(401, ""),
+            Answer::reply(200, "{}"),
+        ]);
+        let theirs = Nzbhydra2::new(fake.clone(), "http://nzbhydra2:5076", Arc::new(held));
+        assert_eq!(theirs.owner().await.ok(), Some(Owner::Ours));
+        let pair = format!("{}:{}", account.username, account.password);
+        let expected = format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(pair)
+        );
+        assert_eq!(
+            fake.requests().last().and_then(authorization),
+            Some(expected.as_str())
+        );
+    }
+}
+
+#[tokio::test]
+async fn no_refusal_repeats_the_account_nzbhydra2_said_back() {
+    let echo = format!("no such account {USERNAME} with {PASSWORD}");
+    let signing = Fake::in_turn(vec![
+        Answer::reply(200, GUARDED),
+        Answer::reply(401, ""),
+        Answer::reply(400, &echo),
+    ]);
+    let said = format!("{:?}", nzbhydra2(&signing).owner().await);
+    assert!(said.contains("HTTP 400"), "{said}");
+    assert!(!said.contains(USERNAME) && !said.contains(PASSWORD));
+    for (saved, expected) in [
+        (Answer::reply(400, &echo), "HTTP 400"),
+        (
+            Answer::reply(200, format!(r#"{{"ok":false,"errorMessages":["{echo}"]}}"#)),
+            "not repeated here",
+        ),
+    ] {
+        let claiming = Fake::in_turn(vec![
+            Answer::reply(200, OPEN),
+            Answer::reply(200, UNGUARDED_CONFIG),
+            saved,
+        ]);
+        let said = format!("{:?}", nzbhydra2(&claiming).claim().await);
+        assert!(said.contains(expected), "{said}");
+        assert!(!said.contains(USERNAME) && !said.contains(PASSWORD));
+    }
 }

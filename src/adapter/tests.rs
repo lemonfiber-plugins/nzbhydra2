@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
+use lemonfiber_adapter_kit::credential::Account;
 use lemonfiber_contract::adapter::{about_path, ready_path, About};
 use lemonfiber_fixtures::http::{Answer, Fake};
 use tower::ServiceExt as _;
@@ -17,8 +18,10 @@ fn nzbhydra2(fake: &Arc<Fake>) -> Arc<Nzbhydra2> {
     Arc::new(Nzbhydra2::new(
         fake.clone(),
         ADDRESS,
-        Arc::new(('a'..='h').collect::<String>()),
-        Arc::new(('i'..='x').collect::<String>()),
+        Arc::new(Account {
+            username: ('a'..='h').collect(),
+            password: ('i'..='x').collect(),
+        }),
     ))
 }
 
