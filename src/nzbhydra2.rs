@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use base64::Engine as _;
-use lemonfiber_adapter_kit::credential::Holding;
+use lemonfiber_adapter_kit::credential::AccountHolding;
 use lemonfiber_adapter_kit::endpoint::Endpoint;
 use lemonfiber_ports::http::{Http, Method, Request, Response, JSON};
 use lemonfiber_ports::service::Failure;
@@ -35,28 +35,24 @@ struct Access {
     auth_configured: bool,
 }
 
-/// A client for one NZBHydra2, presenting the administrator `username` and `password`
-/// supply wherever a call is made as that administrator.
+/// A client for one NZBHydra2, presenting the administrator `account`
+/// supplies wherever a call is made as that administrator.
 pub struct Nzbhydra2 {
     endpoint: Endpoint,
-    username: Arc<dyn Holding>,
-    password: Arc<dyn Holding>,
+    account: Arc<dyn AccountHolding>,
 }
 
 impl Nzbhydra2 {
-    /// The NZBHydra2 reached at `base` over `http`, asked as the administrator `username`
-    /// and `password` supply.
+    /// The NZBHydra2 reached at `base` over `http`, asked as the administrator `account` supplies.
     #[must_use]
     pub fn new(
         http: Arc<dyn Http>,
         base: impl Into<String>,
-        username: Arc<dyn Holding>,
-        password: Arc<dyn Holding>,
+        account: Arc<dyn AccountHolding>,
     ) -> Self {
         Self {
             endpoint: Endpoint::new(http, base, SERVICE),
-            username,
-            password,
+            account,
         }
     }
 
@@ -69,12 +65,10 @@ impl Nzbhydra2 {
     }
 
     fn admin(&self) -> Result<(String, String), Failure> {
-        let held = |holding: &Arc<dyn Holding>| {
-            holding
-                .key()
-                .map_err(|why| self.endpoint.refused(&format!("{NO_CREDENTIAL}: {why}")))
-        };
-        Ok((held(&self.username)?, held(&self.password)?))
+        self.account
+            .account()
+            .map(|account| (account.username, account.password))
+            .map_err(|why| self.endpoint.refused(&format!("{NO_CREDENTIAL}: {why}")))
     }
 
     fn presented(&self) -> Result<String, Failure> {
@@ -138,7 +132,20 @@ impl Nzbhydra2 {
             .endpoint
             .send(&self.request(method, path, Some(self.presented()?), body))
             .await?;
+        if !response.is_success() {
+            return Err(self.unsaid(&response));
+        }
         self.endpoint.decode(&response, what)
+    }
+
+    /// What `response` amounts to, by its status alone: it answers a request that carried
+    /// the account, which what it says may repeat.
+    fn unsaid(&self, response: &Response) -> Failure {
+        self.endpoint.refusal(&Response {
+            status: response.status,
+            headers: Vec::new(),
+            body: String::new(),
+        })
     }
 
     async fn restart(&self) -> Result<(), Failure> {

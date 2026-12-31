@@ -46,8 +46,8 @@ impl Nzbhydra2 {
         auth.insert(
             "users".to_owned(),
             serde_json::json!([{
-                "username": username,
-                "password": password,
+                "username": &username,
+                "password": &password,
                 "maySeeAdmin": true,
                 "maySeeStats": true,
                 "maySeeDetailsDl": true,
@@ -58,15 +58,24 @@ impl Nzbhydra2 {
             .endpoint
             .send(&self.request(Method::Put, CONFIG, None, Some(config.to_string())))
             .await?;
+        if !response.is_success() {
+            return Err(self.unsaid(&response));
+        }
         let saved: Saved = self.endpoint.decode(
             &response,
             "what NZBHydra2 made of its guarded configuration could not be read",
         )?;
         if saved.ok {
-            Ok(())
-        } else {
-            Err(self.endpoint.refused(&saved.error_messages.join("; ")))
+            return Ok(());
         }
+        let said = saved.error_messages.join("; ");
+        Err(self
+            .endpoint
+            .refused(if said.contains(&username) || said.contains(&password) {
+                "its answer holds the account, so it is not repeated here"
+            } else {
+                &said
+            }))
     }
 }
 
@@ -95,7 +104,7 @@ impl Ownership for Nzbhydra2 {
         match ours.status {
             401 | 403 => Ok(Owner::Theirs),
             _ if ours.is_success() => Ok(Owner::Ours),
-            _ => Err(self.endpoint.refusal(&ours)),
+            _ => Err(self.unsaid(&ours)),
         }
     }
 
