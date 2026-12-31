@@ -2,6 +2,8 @@
 //! lemonfiber minted, every part guarded, and the service restarted so it takes effect.
 
 use async_trait::async_trait;
+use lemonfiber_contract::capabilities::owner::claim;
+use lemonfiber_contract::Reasoned;
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership, Unheld};
 use serde::Deserialize;
@@ -23,6 +25,18 @@ const NO_AUTH_SECTION: &str = "NZBHydra2's configuration holds no authentication
 
 const OWN_ADMINISTRATOR: &str =
     "NZBHydra2 is claimed for the administrator lemonfiber minted, against no outside account";
+
+/// Each operation of `owner.claim` this adapter refuses whatever is asked.
+pub(crate) const WITHHELD: &[Reasoned] = &[
+    Reasoned {
+        operation: claim::claimed_by::OPERATION,
+        why: OWN_ADMINISTRATOR,
+    },
+    Reasoned {
+        operation: claim::opt_out::OPERATION,
+        why: OWN_ADMINISTRATOR,
+    },
+];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,16 +143,10 @@ impl Ownership for Nzbhydra2 {
     }
 
     async fn claimed_by(&self) -> Result<Option<String>, Failure> {
-        Err(Failure::Unsupported {
-            service: super::SERVICE.to_owned(),
-            detail: OWN_ADMINISTRATOR.to_owned(),
-        })
+        Err(Failure::withheld())
     }
 
     async fn opt_out(&self) -> Result<Vec<Unheld>, Failure> {
-        Err(Failure::Unsupported {
-            service: super::SERVICE.to_owned(),
-            detail: OWN_ADMINISTRATOR.to_owned(),
-        })
+        Err(Failure::withheld())
     }
 }

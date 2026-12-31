@@ -40,10 +40,21 @@ reaches     = ""
 asks_for    = "Nothing beyond this machine. It answers lemonfiber's owner.claim and indexer.search contracts by calling NZBHydra2, beside it, as the administrator lemonfiber minted for it."
 config_path = "/config"
 listens     = 8080
-speaks      = ["owner.claim@1", "indexer.search@1"]
+speaks      = ["owner.claim@1.2", "indexer.search@1.5"]
 fronts      = "nzbhydra2"
 provides    = ["indexer.search"]
 upstream    = { username = { secret = "admin-username" }, password = { secret = "admin-password" } }
+
+[service.offers."owner.claim@1"]
+operations = [
+  "claim",
+  "owner",
+]
+
+[service.offers."indexer.search@1"]
+operations = [
+  "indexers",
+]
 
 [[secret]]
 id     = "api-key"

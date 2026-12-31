@@ -37,6 +37,7 @@ adapter's claim.
 | `Dockerfile` | The adapter's image |
 | `targets.toml` | The lemonfiber its checks run against, and the core the adapter is built on |
 | `proofs.json` | What those checks said, committed |
+| `status.toml` | The requirements this repository holds |
 
 ## Checks
 

@@ -1,0 +1,24 @@
+# What this repository implements, one row per requirement (OPS-R74).
+#
+# `done` means this repository's share of the requirement is finished, `partial` that
+# its share is started and not finished, `open` that nothing here meets it yet. A
+# requirement is met only where a searched repository records it `done` and none
+# records it `partial` or `open` (ADR-0065). The release gate and the no-stubs gate
+# read this file; a pull request that changes whether a requirement is met changes its
+# row.
+#
+# Asking for the claim at install and on every seed, reporting what it comes to, and
+# moving the stack's own NZBHydra2 in place are the core's; this adapter answers the
+# claim, and the manifest declares and proves what the core asks for.
+
+requirement = [
+  { id = "ARCH-R328", state = "done", evidence = ["src/nzbhydra2/owning.rs", "src/nzbhydra2/tests.rs::an_nzbhydra2_with_no_authentication_is_open_to_anybody", "src/nzbhydra2/tests.rs::authentication_in_force_is_ours_where_this_administrator_is_let_in_and_theirs_where_not", "src/nzbhydra2/tests.rs::an_open_nzbhydra2_is_claimed_for_this_administrator_alone_and_restarted", "src/nzbhydra2/tests.rs::a_claim_already_saved_for_this_administrator_is_restarted_again_and_nobody_else_s_is_touched", "conformance/owner.claim@1/claim-answers.json", "conformance/owner.claim@1/owner-answers.json"] },
+  { id = "ARCH-R334", state = "done", evidence = ["src/adapter.rs", "src/nzbhydra2/indexing.rs", "src/nzbhydra2/owning.rs", "src/adapter/tests.rs::what_nzbhydra2_has_no_equivalent_for_is_answered_unsupported", "src/adapter/tests.rs::it_answers_every_operation_it_says_it_offers_and_no_other"] },
+  { id = "ARCH-R988", state = "done", evidence = ["tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with", "tests/conformance.rs::the_adapter_says_it_speaks_each_contract_exactly_as_the_manifest_names_it"] },
+  { id = "D1-R22", state = "done", evidence = ["plugin.toml::id      = \"nzbhydra2.guarded\"", "recordings/nzbhydra2/config-guarded.json", "src/nzbhydra2/owning.rs", "src/nzbhydra2/tests.rs::an_open_nzbhydra2_is_claimed_for_this_administrator_alone_and_restarted"] },
+  { id = "D1-R25", state = "done", evidence = ["src/nzbhydra2/owning.rs", "src/nzbhydra2/tests.rs::a_claim_already_saved_for_this_administrator_is_restarted_again_and_nobody_else_s_is_touched"] },
+  { id = "F14-R6", state = "done", evidence = ["src/adapter.rs", "tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with"] },
+  { id = "F14-R13", state = "done", evidence = ["src/adapter.rs", "tests/conformance.rs::the_adapter_names_the_release_and_digest_its_recordings_were_taken_from"] },
+  { id = "F14-R15", state = "done", evidence = ["Cargo.toml", "Dockerfile", ".github/workflows/plugin.yml::first-party-plugin.yml"] },
+  { id = "F14-R28", state = "done", evidence = ["src/main.rs", "src/nzbhydra2/tests.rs::an_account_is_presented_as_it_is_spelled"] },
+]
