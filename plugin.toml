@@ -50,6 +50,7 @@ id     = "api-key"
 of     = "nzbhydra2"
 minted = true
 why    = "The key NZBHydra2 answers its Newznab API to, which a curator reading NZBHydra2 as a Newznab indexer presents"
+carried_from = { file = "/config/nzbhydra.yml", format = "yaml", key = "main.apiKey" }
 
 [[secret]]
 id     = "admin-username"
