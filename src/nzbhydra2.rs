@@ -11,8 +11,8 @@ use lemonfiber_ports::service::Failure;
 use serde::Deserialize;
 use serde_json::Value;
 
-mod indexing;
-mod owning;
+pub(crate) mod indexing;
+pub(crate) mod owning;
 
 /// What every failure is blamed on.
 pub const SERVICE: &str = "nzbhydra2";

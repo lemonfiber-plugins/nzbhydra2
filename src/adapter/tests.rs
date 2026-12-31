@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use lemonfiber_adapter_kit::credential::Account;
+use lemonfiber_adapter_kit::testing::unborne;
 use lemonfiber_contract::adapter::{about_path, ready_path, About};
 use lemonfiber_fixtures::http::{Answer, Fake};
 use tower::ServiceExt as _;
@@ -61,7 +62,7 @@ fn kind_of(body: &[u8]) -> Option<serde_json::Value> {
 fn it_speaks_the_claim_and_the_indexer_contracts_and_names_the_release_its_recordings_were_taken_from(
 ) {
     let said = about();
-    assert_eq!(said.speaks, ["owner.claim@1", "indexer.search@1"]);
+    assert_eq!(said.speaks, ["owner.claim@1.2", "indexer.search@1.5"]);
     assert_eq!(said.upstream, UPSTREAM);
     assert_eq!(
         said.releases
@@ -69,6 +70,14 @@ fn it_speaks_the_claim_and_the_indexer_contracts_and_names_the_release_its_recor
             .map(|release| (release.version.as_str(), release.digest.as_str()))
             .collect::<Vec<_>>(),
         [(RELEASE, DIGEST)]
+    );
+}
+
+#[tokio::test]
+async fn it_answers_every_operation_it_says_it_offers_and_no_other() {
+    assert_eq!(
+        unborne(&kit(a_key(), nzbhydra2(&Fake::silent())), &[]).await,
+        Vec::<String>::new()
     );
 }
 
