@@ -80,6 +80,7 @@ impl Nzbhydra2 {
             "what NZBHydra2 made of its guarded configuration could not be read",
         )?;
         if saved.ok {
+            self.signing.given(&[&username, &password]);
             return Ok(());
         }
         let said = saved.error_messages.join("; ");
@@ -99,7 +100,7 @@ impl Ownership for Nzbhydra2 {
         if !self.access().await? {
             return Ok(Owner::Open);
         }
-        let exposed = self.configuration(None).await?;
+        let exposed = self.configuration().await?;
         if exposed.is_success() {
             let config: Value = self
                 .endpoint
@@ -114,18 +115,19 @@ impl Ownership for Nzbhydra2 {
         if !matches!(exposed.status, 401 | 403) {
             return Err(self.endpoint.refusal(&exposed));
         }
-        let ours = self.configuration(Some(self.presented()?)).await?;
-        match ours.status {
-            401 | 403 => Ok(Owner::Theirs),
-            _ if ours.is_success() => Ok(Owner::Ours),
-            _ => Err(self.unsaid(&ours)),
+        match self.as_admin(Method::Get, CONFIG, None).await {
+            Ok(ours) if matches!(ours.status, 401 | 403) => Ok(Owner::Theirs),
+            Ok(ours) if ours.is_success() => Ok(Owner::Ours),
+            Ok(ours) => Err(self.unsaid(&ours)),
+            Err(failure) if failure.is_unauthorised() => Ok(Owner::Theirs),
+            Err(failure) => Err(failure),
         }
     }
 
     async fn claim(&self) -> Result<Claim, Failure> {
         let held = match self.owner().await? {
             Owner::Open => {
-                let unguarded = self.configuration(None).await?;
+                let unguarded = self.configuration().await?;
                 let config: Value = self
                     .endpoint
                     .decode(&unguarded, "NZBHydra2's configuration could not be read")?;

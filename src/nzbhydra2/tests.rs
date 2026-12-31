@@ -7,6 +7,8 @@ use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership as _};
 
 use super::Nzbhydra2;
 
+mod signing;
+
 const USERNAME: &str = "abcdefgh";
 
 const PASSWORD: &str = "ijklmnopqrstuvwx";
