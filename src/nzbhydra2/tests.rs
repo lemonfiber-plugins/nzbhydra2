@@ -395,6 +395,7 @@ async fn no_refusal_repeats_the_account_nzbhydra2_said_back() {
             Answer::reply(200, format!(r#"{{"ok":false,"errorMessages":["{echo}"]}}"#)),
             "not repeated here",
         ),
+        (Answer::reply(200, "nope"), "could not be read"),
     ] {
         let claiming = Fake::in_turn(vec![
             Answer::reply(200, OPEN),
