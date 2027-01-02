@@ -9,7 +9,7 @@ use lemonfiber_ports::http::{Http, Request, Response, Unreachable};
 use lemonfiber_ports::service::{Failure, Indexers as _, Owner, Ownership as _};
 
 use super::{
-    authorization, nzbhydra2, presented, GUARDED, OPEN, PASSWORD, UNGUARDED_CONFIG, USERNAME,
+    a_password, authorization, nzbhydra2, presented, GUARDED, OPEN, UNGUARDED_CONFIG, USERNAME,
 };
 use crate::nzbhydra2::{Nzbhydra2, ACCESS};
 
@@ -96,7 +96,7 @@ fn administrator(password: &str) -> Account {
 
 /// A password that is not the tests' administrator's.
 fn a_wrong_password() -> String {
-    PASSWORD.chars().rev().collect()
+    a_password().chars().rev().collect()
 }
 
 fn adapter(guarded: &Arc<Guarded>, held: &Arc<HandedOver>) -> Nzbhydra2 {
@@ -125,7 +125,7 @@ async fn the_right_account_is_taken_after_twenty_asks_with_a_wrong_one() {
         guarded.is_away.store(false, Ordering::SeqCst);
     }
     assert!((2..BLOCKS_AT).contains(&guarded.wrong()));
-    held.over(PASSWORD);
+    held.over(&a_password());
     assert_eq!(adapter.owner().await.ok(), Some(Owner::Ours));
 }
 
