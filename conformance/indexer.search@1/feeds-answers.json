@@ -5,6 +5,6 @@
   "response": {
     "status": 500,
     "headers": {"content-type": "application/problem+json"},
-    "json": {"detail": "the feeds of the indexers NZBHydra2 searches are not read by this adapter", "type": "unsupported"}
+    "json": {"detail": "the feeds of the indexers NZBHydra2 searches are not read by this adapter", "own_words": true, "type": "unsupported"}
   }
 }

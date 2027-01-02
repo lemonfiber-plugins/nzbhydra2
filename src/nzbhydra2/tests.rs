@@ -7,6 +7,8 @@ use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership as _};
 
 use super::Nzbhydra2;
 
+mod signing;
+
 const USERNAME: &str = "abcdefgh";
 
 const PASSWORD: &str = "ijklmnopqrstuvwx";
@@ -220,11 +222,14 @@ async fn a_claim_nzbhydra2_refuses_or_cannot_hold_changes_nothing_and_restarts_n
     let refused = Fake::in_turn(vec![
         Answer::reply(200, OPEN),
         Answer::reply(200, UNGUARDED_CONFIG),
-        Answer::reply(200, r#"{"ok":false,"errorMessages":["one","two"]}"#),
+        Answer::reply(
+            200,
+            r#"{"ok":false,"errorMessages":["one","Duplicate indexer names found: two"]}"#,
+        ),
     ]);
     assert!(matches!(
         nzbhydra2(&refused).claim().await,
-        Err(Failure::Refused { detail, .. }) if detail == "one; two"
+        Err(Failure::Refused { detail, .. }) if detail == "NZBHydra2 did not take its guarded configuration: Duplicate indexer names found"
     ));
     assert_eq!(refused.requests().len(), 3);
     let rejected = Fake::in_turn(vec![
@@ -393,7 +398,7 @@ async fn no_refusal_repeats_the_account_nzbhydra2_said_back() {
         (Answer::reply(400, &echo), "HTTP 400"),
         (
             Answer::reply(200, format!(r#"{{"ok":false,"errorMessages":["{echo}"]}}"#)),
-            "not repeated here",
+            "why is left out",
         ),
         (Answer::reply(200, "nope"), "could not be read"),
     ] {

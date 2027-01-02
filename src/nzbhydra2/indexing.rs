@@ -4,6 +4,8 @@
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
+use lemonfiber_contract::capabilities::indexer::search;
+use lemonfiber_contract::Reasoned;
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{
     AddsIndexers, Aggregator, Aggregators, AppSync, Application, Failure, Feeding, IndexerAdded,
@@ -13,7 +15,7 @@ use lemonfiber_ports::service::{
 use lemonfiber_ports::Instant;
 use serde::Deserialize;
 
-use super::{Nzbhydra2, SERVICE};
+use super::Nzbhydra2;
 use crate::instant;
 
 const STATUSES: &str = "/internalapi/indexerstatuses";
@@ -35,6 +37,54 @@ const NO_FEEDS: &str = "the feeds of the indexers NZBHydra2 searches are not rea
 
 const NO_INDEXERS: &str =
     "the indexers NZBHydra2 searches are the operator's own, and this adapter adds and removes none";
+
+/// Each operation of `indexer.search` this adapter refuses whatever is asked.
+pub(crate) const WITHHELD: &[Reasoned] = &[
+    Reasoned {
+        operation: search::register_application::OPERATION,
+        why: NO_APPLICATIONS,
+    },
+    Reasoned {
+        operation: search::applications::OPERATION,
+        why: NO_APPLICATIONS,
+    },
+    Reasoned {
+        operation: search::test_application::OPERATION,
+        why: NO_APPLICATIONS,
+    },
+    Reasoned {
+        operation: search::rekey_application::OPERATION,
+        why: NO_APPLICATIONS,
+    },
+    Reasoned {
+        operation: search::aggregators::OPERATION,
+        why: NO_AGGREGATORS,
+    },
+    Reasoned {
+        operation: search::add_aggregator::OPERATION,
+        why: NO_AGGREGATORS,
+    },
+    Reasoned {
+        operation: search::proxies::OPERATION,
+        why: NO_SOLVERS,
+    },
+    Reasoned {
+        operation: search::add_proxy::OPERATION,
+        why: NO_SOLVERS,
+    },
+    Reasoned {
+        operation: search::feeds::OPERATION,
+        why: NO_FEEDS,
+    },
+    Reasoned {
+        operation: search::add_indexer::OPERATION,
+        why: NO_INDEXERS,
+    },
+    Reasoned {
+        operation: search::remove_indexer::OPERATION,
+        why: NO_INDEXERS,
+    },
+];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -175,25 +225,18 @@ impl Indexers for Nzbhydra2 {
     }
 }
 
-fn unsupported(detail: &str) -> Failure {
-    Failure::Unsupported {
-        service: SERVICE.to_owned(),
-        detail: detail.to_owned(),
-    }
-}
-
 #[async_trait]
 impl AppSync for Nzbhydra2 {
     async fn register_application(&self, _application: &Application) -> Result<(), Failure> {
-        Err(unsupported(NO_APPLICATIONS))
+        Err(Failure::withheld())
     }
 
     async fn applications(&self) -> Result<Vec<RegisteredApplication>, Failure> {
-        Err(unsupported(NO_APPLICATIONS))
+        Err(Failure::withheld())
     }
 
     async fn test_application(&self, _held: &RegisteredApplication) -> Result<(), Failure> {
-        Err(unsupported(NO_APPLICATIONS))
+        Err(Failure::withheld())
     }
 
     async fn rekey_application(
@@ -201,50 +244,50 @@ impl AppSync for Nzbhydra2 {
         _held: &RegisteredApplication,
         _key: &str,
     ) -> Result<(), Failure> {
-        Err(unsupported(NO_APPLICATIONS))
+        Err(Failure::withheld())
     }
 }
 
 #[async_trait]
 impl Aggregators for Nzbhydra2 {
     async fn aggregators(&self) -> Result<Vec<KnownAggregator>, Failure> {
-        Err(unsupported(NO_AGGREGATORS))
+        Err(Failure::withheld())
     }
 
     async fn add_aggregator(&self, _aggregator: &Aggregator) -> Result<(), Failure> {
-        Err(unsupported(NO_AGGREGATORS))
+        Err(Failure::withheld())
     }
 }
 
 #[async_trait]
 impl Solvers for Nzbhydra2 {
     async fn proxies(&self) -> Result<Vec<KnownSolver>, Failure> {
-        Err(unsupported(NO_SOLVERS))
+        Err(Failure::withheld())
     }
 
     async fn add_proxy(&self, _solver: &SolverAt) -> Result<(), Failure> {
-        Err(unsupported(NO_SOLVERS))
+        Err(Failure::withheld())
     }
 }
 
 #[async_trait]
 impl Feeding for Nzbhydra2 {
     async fn feeds(&self) -> Result<Vec<TorznabFeed>, Failure> {
-        Err(unsupported(NO_FEEDS))
+        Err(Failure::withheld())
     }
 }
 
 #[async_trait]
 impl AddsIndexers for Nzbhydra2 {
     async fn add_indexer(&self, _indexer: &TorznabIndexer) -> Result<IndexerAdded, Failure> {
-        Err(unsupported(NO_INDEXERS))
+        Err(Failure::withheld())
     }
 }
 
 #[async_trait]
 impl RemovesIndexers for Nzbhydra2 {
     async fn remove_indexer(&self, _removal: &IndexerRemoval) -> Result<IndexerRemoved, Failure> {
-        Err(unsupported(NO_INDEXERS))
+        Err(Failure::withheld())
     }
 }
 

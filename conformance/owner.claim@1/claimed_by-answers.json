@@ -5,6 +5,6 @@
   "response": {
     "status": 500,
     "headers": {"content-type": "application/problem+json"},
-    "json": {"detail": "NZBHydra2 is claimed for the administrator lemonfiber minted, against no outside account", "type": "unsupported"}
+    "json": {"detail": "NZBHydra2 is claimed for the administrator lemonfiber minted, against no outside account", "own_words": true, "type": "unsupported"}
   }
 }

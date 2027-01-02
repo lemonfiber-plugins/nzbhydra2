@@ -2,17 +2,19 @@
 //! administrator lemonfiber minted for this adapter.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine as _;
 use lemonfiber_adapter_kit::credential::AccountHolding;
 use lemonfiber_adapter_kit::endpoint::Endpoint;
+use lemonfiber_adapter_kit::signing::{CountedBy, Judged, Limits, Signing};
 use lemonfiber_ports::http::{Http, Method, Request, Response, JSON};
 use lemonfiber_ports::service::Failure;
 use serde::Deserialize;
 use serde_json::Value;
 
-mod indexing;
-mod owning;
+pub(crate) mod indexing;
+pub(crate) mod owning;
 
 /// What every failure is blamed on.
 pub const SERVICE: &str = "nzbhydra2";
@@ -27,6 +29,21 @@ const AUTHORIZATION: &str = "Authorization";
 
 const CONTENT_TYPE: &str = "Content-Type";
 
+/// What NZBHydra2 answers a wrong account with, and any account while it blocks the address.
+const REFUSED: u16 = 401;
+
+/// NZBHydra2 blocks an address for a day once it counted five wrong sign-ins for it, and then
+/// answers the right account as a wrong one.
+const LIMITS: Limits = Limits {
+    shuts_out_at: 5,
+    counted_by: CountedBy::WhoeverAsks,
+    counts_for: Some(Duration::from_secs(25 * 60 * 60)),
+    forgets_once_taken: false,
+    at_once: 3,
+    shut_for: Duration::ZERO,
+    rates: &[],
+};
+
 const NO_CREDENTIAL: &str = "this adapter holds no administrator for NZBHydra2";
 
 #[derive(Deserialize)]
@@ -40,6 +57,7 @@ struct Access {
 pub struct Nzbhydra2 {
     endpoint: Endpoint,
     account: Arc<dyn AccountHolding>,
+    signing: Signing,
 }
 
 impl Nzbhydra2 {
@@ -53,31 +71,31 @@ impl Nzbhydra2 {
         Self {
             endpoint: Endpoint::new(http, base, SERVICE),
             account,
+            signing: Signing::new(LIMITS),
         }
     }
 
     /// Whether NZBHydra2 answers how it is guarded, which it answers to anybody.
     pub async fn answers(&self) -> bool {
+        self.guarding()
+            .await
+            .is_ok_and(|response| response.is_success())
+    }
+
+    /// What NZBHydra2 answers of how it is guarded; where it does not answer, an account it
+    /// refused may be presented to it again.
+    async fn guarding(&self) -> Result<Response, Failure> {
         self.endpoint
             .send(&self.request(Method::Get, ACCESS, None, None))
             .await
-            .is_ok_and(|response| response.is_success())
+            .inspect_err(|_| self.signing.away())
     }
 
     fn admin(&self) -> Result<(String, String), Failure> {
         self.account
             .account()
             .map(|account| (account.username, account.password))
-            .map_err(|why| self.endpoint.refused(&format!("{NO_CREDENTIAL}: {why}")))
-    }
-
-    fn presented(&self) -> Result<String, Failure> {
-        let (username, password) = self.admin()?;
-        let pair = format!("{username}:{password}");
-        Ok(format!(
-            "Basic {}",
-            base64::engine::general_purpose::STANDARD.encode(pair)
-        ))
+            .map_err(|_| self.endpoint.refused_itself(NO_CREDENTIAL))
     }
 
     fn request(
@@ -105,20 +123,38 @@ impl Nzbhydra2 {
     }
 
     async fn access(&self) -> Result<bool, Failure> {
-        let response = self
-            .endpoint
-            .send(&self.request(Method::Get, ACCESS, None, None))
-            .await?;
+        let response = self.guarding().await?;
         let access: Access = self
             .endpoint
             .decode(&response, "how NZBHydra2 is guarded could not be read")?;
         Ok(access.auth_configured)
     }
 
-    async fn configuration(&self, presenting: Option<String>) -> Result<Response, Failure> {
+    /// What NZBHydra2 answers of its configuration to a caller presenting nothing.
+    async fn configuration(&self) -> Result<Response, Failure> {
         self.endpoint
-            .send(&self.request(Method::Get, CONFIG, presenting, None))
+            .send(&self.request(Method::Get, CONFIG, None, None))
             .await
+    }
+
+    /// What NZBHydra2 answers the administrator, without what it says where that is no success;
+    /// not asked where it refused that account before.
+    async fn as_admin(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<Response, Failure> {
+        let (username, password) = self.admin()?;
+        let request = self.request(method, path, Some(basic(&username, &password)), body);
+        self.signing
+            .presenting(
+                &[&username, &password],
+                self.endpoint.hand(&request),
+                judged,
+            )
+            .await
+            .map_err(|held| self.endpoint.held(held))?
     }
 
     async fn read_as_admin<T: serde::de::DeserializeOwned>(
@@ -128,24 +164,8 @@ impl Nzbhydra2 {
         body: Option<String>,
         what: &str,
     ) -> Result<T, Failure> {
-        let response = self
-            .endpoint
-            .send(&self.request(method, path, Some(self.presented()?), body))
-            .await?;
-        if !response.is_success() {
-            return Err(self.unsaid(&response));
-        }
+        let response = self.as_admin(method, path, body).await?;
         self.endpoint.decode(&response, what)
-    }
-
-    /// What `response` amounts to, by its status alone: it answers a request that carried
-    /// the account, which what it says may repeat.
-    fn unsaid(&self, response: &Response) -> Failure {
-        self.endpoint.refusal(&Response {
-            status: response.status,
-            headers: Vec::new(),
-            body: String::new(),
-        })
     }
 
     async fn restart(&self) -> Result<(), Failure> {
@@ -154,6 +174,25 @@ impl Nzbhydra2 {
             .send(&self.request(Method::Get, RESTART, None, None))
             .await?;
         self.endpoint.expect_success(&response)
+    }
+}
+
+/// The account as HTTP's basic authentication presents it.
+fn basic(username: &str, password: &str) -> String {
+    let pair = format!("{username}:{password}");
+    format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode(pair)
+    )
+}
+
+/// What `answer` says of the account the request presented.
+fn judged(answer: &Result<Response, Failure>) -> Judged {
+    match answer {
+        Err(_) => Judged::Away,
+        Ok(response) if response.status == REFUSED => Judged::Refused,
+        Ok(response) if response.is_success() => Judged::Taken,
+        Ok(_) => Judged::Nothing,
     }
 }
 
