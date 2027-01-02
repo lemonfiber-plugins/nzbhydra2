@@ -5,6 +5,6 @@
   "response": {
     "status": 500,
     "headers": {"content-type": "application/problem+json"},
-    "json": {"detail": "the indexers NZBHydra2 searches are the operator's own, and this adapter adds and removes none", "type": "unsupported"}
+    "json": {"detail": "the indexers NZBHydra2 searches are the operator's own, and this adapter adds and removes none", "own_words": true, "type": "unsupported"}
   }
 }

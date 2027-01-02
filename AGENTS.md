@@ -35,6 +35,10 @@ it, and the conformance recordings under `conformance/` are the adapter's answer
   administrator's name and password and writes them into the adapter's
   `upstream.json` as `username` and `password` (`ARCH-R315`, `ARCH-R317`); the
   adapter reads them for every call and never logs them.
+- **An account NZBHydra2 refused is not presented to it again** (`ARCH-R1134`):
+  NZBHydra2 blocks an address for a day at five wrong sign-ins. `LIMITS` in
+  `src/nzbhydra2.rs` names those numbers, and the kit's `Signing` answers from
+  memory within them.
 - **NZBHydra2 is never reachable unguarded while it holds a credential.**
   `config/nzbhydra2/nzbhydra.yml` is the pinned image's own
   `/defaults/nzbhydra.yml` with `authType` `BASIC`, every `restrict*` flag on,

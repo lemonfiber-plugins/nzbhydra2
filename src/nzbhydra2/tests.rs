@@ -7,9 +7,13 @@ use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership as _};
 
 use super::Nzbhydra2;
 
+mod signing;
+
 const USERNAME: &str = "abcdefgh";
 
-const PASSWORD: &str = "ijklmnopqrstuvwx";
+fn a_password() -> String {
+    ('i'..='x').collect()
+}
 
 const OPEN: &str = r#"{"authConfigured":false}"#;
 
@@ -31,7 +35,7 @@ pub(super) fn nzbhydra2(fake: &Arc<Fake>) -> Nzbhydra2 {
         "http://nzbhydra2:5076",
         Arc::new(Account {
             username: USERNAME.to_owned(),
-            password: PASSWORD.to_owned(),
+            password: a_password(),
         }),
     )
 }
@@ -40,7 +44,7 @@ pub(super) fn presented() -> String {
     use base64::Engine as _;
     format!(
         "Basic {}",
-        base64::engine::general_purpose::STANDARD.encode(format!("{USERNAME}:{PASSWORD}"))
+        base64::engine::general_purpose::STANDARD.encode(format!("{USERNAME}:{}", a_password()))
     )
 }
 
@@ -198,7 +202,7 @@ async fn an_open_nzbhydra2_is_claimed_for_this_administrator_alone_and_restarted
                 "restrictIndexerSelection": true,
                 "users": [{
                     "username": USERNAME,
-                    "password": PASSWORD,
+                    "password": a_password(),
                     "maySeeAdmin": true,
                     "maySeeStats": true,
                     "maySeeDetailsDl": true,
@@ -220,11 +224,14 @@ async fn a_claim_nzbhydra2_refuses_or_cannot_hold_changes_nothing_and_restarts_n
     let refused = Fake::in_turn(vec![
         Answer::reply(200, OPEN),
         Answer::reply(200, UNGUARDED_CONFIG),
-        Answer::reply(200, r#"{"ok":false,"errorMessages":["one","two"]}"#),
+        Answer::reply(
+            200,
+            r#"{"ok":false,"errorMessages":["one","Duplicate indexer names found: two"]}"#,
+        ),
     ]);
     assert!(matches!(
         nzbhydra2(&refused).claim().await,
-        Err(Failure::Refused { detail, .. }) if detail == "one; two"
+        Err(Failure::Refused { detail, .. }) if detail == "NZBHydra2 did not take its guarded configuration: Duplicate indexer names found"
     ));
     assert_eq!(refused.requests().len(), 3);
     let rejected = Fake::in_turn(vec![
@@ -380,7 +387,7 @@ async fn an_account_is_presented_as_it_is_spelled() {
 
 #[tokio::test]
 async fn no_refusal_repeats_the_account_nzbhydra2_said_back() {
-    let echo = format!("no such account {USERNAME} with {PASSWORD}");
+    let echo = format!("no such account {USERNAME} with {}", a_password());
     let signing = Fake::in_turn(vec![
         Answer::reply(200, GUARDED),
         Answer::reply(401, ""),
@@ -388,12 +395,12 @@ async fn no_refusal_repeats_the_account_nzbhydra2_said_back() {
     ]);
     let said = format!("{:?}", nzbhydra2(&signing).owner().await);
     assert!(said.contains("HTTP 400"), "{said}");
-    assert!(!said.contains(USERNAME) && !said.contains(PASSWORD));
+    assert!(!said.contains(USERNAME) && !said.contains(&a_password()));
     for (saved, expected) in [
         (Answer::reply(400, &echo), "HTTP 400"),
         (
             Answer::reply(200, format!(r#"{{"ok":false,"errorMessages":["{echo}"]}}"#)),
-            "not repeated here",
+            "why is left out",
         ),
         (Answer::reply(200, "nope"), "could not be read"),
     ] {
@@ -404,6 +411,6 @@ async fn no_refusal_repeats_the_account_nzbhydra2_said_back() {
         ]);
         let said = format!("{:?}", nzbhydra2(&claiming).claim().await);
         assert!(said.contains(expected), "{said}");
-        assert!(!said.contains(USERNAME) && !said.contains(PASSWORD));
+        assert!(!said.contains(USERNAME) && !said.contains(&a_password()));
     }
 }

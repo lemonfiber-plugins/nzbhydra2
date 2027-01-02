@@ -2,6 +2,8 @@
 //! lemonfiber minted, every part guarded, and the service restarted so it takes effect.
 
 use async_trait::async_trait;
+use lemonfiber_contract::capabilities::owner::claim;
+use lemonfiber_contract::Reasoned;
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{Claim, Failure, Owner, Ownership, Unheld};
 use serde::Deserialize;
@@ -21,8 +23,31 @@ const RESTRICTED: [&str; 5] = [
 
 const NO_AUTH_SECTION: &str = "NZBHydra2's configuration holds no authentication section";
 
+const UNTAKEN: &str = "NZBHydra2 did not take its guarded configuration";
+
+/// The reasons NZBHydra2 gives for a setting of the operator's it takes no configuration with.
+const KNOWN: &[&str] = &[
+    "The JVM memory must be set to at least 128",
+    "Please either delete the value for \"Keep history for\" or set it to a positive value.",
+    "Please either delete the value for \"Keep stats for\" or set it to a positive value.",
+    "Please set the time to keep stats to a value not higher than the time to keep history.",
+    "Duplicate indexer names found",
+];
+
 const OWN_ADMINISTRATOR: &str =
     "NZBHydra2 is claimed for the administrator lemonfiber minted, against no outside account";
+
+/// Each operation of `owner.claim` this adapter refuses whatever is asked.
+pub(crate) const WITHHELD: &[Reasoned] = &[
+    Reasoned {
+        operation: claim::claimed_by::OPERATION,
+        why: OWN_ADMINISTRATOR,
+    },
+    Reasoned {
+        operation: claim::opt_out::OPERATION,
+        why: OWN_ADMINISTRATOR,
+    },
+];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +63,7 @@ impl Nzbhydra2 {
         let auth = config
             .get_mut("auth")
             .and_then(Value::as_object_mut)
-            .ok_or_else(|| self.endpoint.refused(NO_AUTH_SECTION))?;
+            .ok_or_else(|| self.endpoint.refused_itself(NO_AUTH_SECTION))?;
         auth.insert("authType".to_owned(), Value::from(BASIC));
         for restricted in RESTRICTED {
             auth.insert(restricted.to_owned(), Value::Bool(true));
@@ -56,26 +81,19 @@ impl Nzbhydra2 {
         );
         let response = self
             .endpoint
-            .send(&self.request(Method::Put, CONFIG, None, Some(config.to_string())))
+            .hand(&self.request(Method::Put, CONFIG, None, Some(config.to_string())))
             .await?;
-        if !response.is_success() {
-            return Err(self.unsaid(&response));
-        }
         let saved: Saved = self.endpoint.decode(
             &response,
             "what NZBHydra2 made of its guarded configuration could not be read",
         )?;
         if saved.ok {
+            self.signing.given(&[&username, &password]);
             return Ok(());
         }
-        let said = saved.error_messages.join("; ");
         Err(self
             .endpoint
-            .refused(if said.contains(&username) || said.contains(&password) {
-                "its answer holds the account, so it is not repeated here"
-            } else {
-                &said
-            }))
+            .refused_for(UNTAKEN, &saved.error_messages.join("; "), KNOWN))
     }
 }
 
@@ -85,7 +103,7 @@ impl Ownership for Nzbhydra2 {
         if !self.access().await? {
             return Ok(Owner::Open);
         }
-        let exposed = self.configuration(None).await?;
+        let exposed = self.configuration().await?;
         if exposed.is_success() {
             let config: Value = self
                 .endpoint
@@ -100,18 +118,18 @@ impl Ownership for Nzbhydra2 {
         if !matches!(exposed.status, 401 | 403) {
             return Err(self.endpoint.refusal(&exposed));
         }
-        let ours = self.configuration(Some(self.presented()?)).await?;
-        match ours.status {
-            401 | 403 => Ok(Owner::Theirs),
-            _ if ours.is_success() => Ok(Owner::Ours),
-            _ => Err(self.unsaid(&ours)),
+        let ours = self.as_admin(Method::Get, CONFIG, None).await;
+        match ours.and_then(|ours| self.endpoint.expect_success(&ours)) {
+            Ok(()) => Ok(Owner::Ours),
+            Err(failure) if failure.is_unauthorised() => Ok(Owner::Theirs),
+            Err(failure) => Err(failure),
         }
     }
 
     async fn claim(&self) -> Result<Claim, Failure> {
         let held = match self.owner().await? {
             Owner::Open => {
-                let unguarded = self.configuration(None).await?;
+                let unguarded = self.configuration().await?;
                 let config: Value = self
                     .endpoint
                     .decode(&unguarded, "NZBHydra2's configuration could not be read")?;
@@ -129,16 +147,10 @@ impl Ownership for Nzbhydra2 {
     }
 
     async fn claimed_by(&self) -> Result<Option<String>, Failure> {
-        Err(Failure::Unsupported {
-            service: super::SERVICE.to_owned(),
-            detail: OWN_ADMINISTRATOR.to_owned(),
-        })
+        Err(Failure::withheld())
     }
 
     async fn opt_out(&self) -> Result<Vec<Unheld>, Failure> {
-        Err(Failure::Unsupported {
-            service: super::SERVICE.to_owned(),
-            detail: OWN_ADMINISTRATOR.to_owned(),
-        })
+        Err(Failure::withheld())
     }
 }
